@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>송파구 토지이용 분석 대시보드</title>
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap"
+        rel="stylesheet">
+
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+</head>
+
+<body>
+    <!-- Loading Screen Overlay -->
+    <div id="loading-overlay">
+        <div class="loading-container">
+            <div class="loading-spinner"></div>
+            <h2 class="loading-title">송파구 토지이용 데이터 로드 중</h2>
+            <p class="loading-subtitle">대용량 공간 데이터(21MB)를 파싱하고 지도 레이어를 생성하고 있습니다.</p>
+            <div class="progress-bar-container">
+                <div class="progress-bar" id="load-progress"></div>
+            </div>
+            <p class="progress-text" id="progress-status">데이터 파일 다운로드 중...</p>
+        </div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="brand">
+                <i data-lucide="map" class="brand-icon"></i>
+                <div class="brand-text">
+                    <h1>송파구 토지이용 분석 대시보드</h1>
+                    <span class="sub-brand">Songpa-gu Landuse Dashboard</span>
+                </div>
+            </div>
+
+            <!-- Search Bar Area -->
+            <div class="search-section">
+                <div class="search-group">
+                    <div class="search-box">
+                        <i data-lucide="search" class="search-icon"></i>
+                        <input type="text" id="jibun-search" placeholder="지번 입력 (예: 245-2)..." autocomplete="off">
+                        <div class="autocomplete-list" id="jibun-autocomplete"></div>
+                    </div>
+                </div>
+                <div class="search-group">
+                    <div class="search-box">
+                        <i data-lucide="building" class="search-icon"></i>
+                        <input type="text" id="bldg-search" placeholder="건물명 입력 (예: 한강공원)..." autocomplete="off">
+                        <div class="autocomplete-list" id="bldg-autocomplete"></div>
+                    </div>
+                </div>
+                <button id="search-clear-btn" class="icon-btn" title="검색 초기화">
+                    <i data-lucide="rotate-ccw"></i>
+                </button>
+            </div>
+        </header>
+
+        <!-- Main Body -->
+        <main class="app-body">
+            <!-- Left Pane: Map -->
+            <div class="map-pane">
+                <div id="map"></div>
+
+                <!-- Map Theme Switcher -->
+                <div class="map-controls">
+                    <button id="theme-toggle" class="map-ctrl-btn" title="지도 테마 변경">
+                        <i data-lucide="sun" id="theme-sun-icon"></i>
+                        <i data-lucide="moon" id="theme-moon-icon" class="hidden"></i>
+                    </button>
+                </div>
+
+                <!-- Bottom Detail Panel (하단 상세정보 패널) -->
+                <div id="bottom-detail-panel" class="hidden">
+                    <div class="panel-header">
+                        <div class="panel-title-group">
+                            <i data-lucide="info" class="panel-icon accent-blue"></i>
+                            <h3 id="panel-bldg-name">건물명 없음</h3>
+                            <span id="panel-jibun-badge" class="badge">지번 없음</span>
+                        </div>
+                        <button id="panel-close-btn" class="panel-close-btn">
+                            <i data-lucide="x"></i>
+                        </button>
+                    </div>
+                    <div class="panel-body">
+                        <div class="panel-detail-grid">
+                            <div class="panel-detail-item">
+                                <span class="p-label">법정동명</span>
+                                <span class="p-value" id="p-dong">-</span>
+                            </div>
+                            <div class="panel-detail-item">
+                                <span class="p-label">지번 (JIBUN)</span>
+                                <span class="p-value" id="p-jibun">-</span>
+                            </div>
+                            <div class="panel-detail-item">
+                                <span class="p-label">용도지역명1</span>
+                                <span class="p-value" id="p-landuse">-</span>
+                            </div>
+                            <div class="panel-detail-item">
+                                <span class="p-label">주용도코드명</span>
+                                <span class="p-value" id="p-bldg-use">-</span>
+                            </div>
+                            <div class="panel-detail-item">
+                                <span class="p-label">건축면적</span>
+                                <span class="p-value" id="p-bldg-area">-</span>
+                            </div>
+                            <div class="panel-detail-item">
+                                <span class="p-label">연면적</span>
+                                <span class="p-value" id="p-gross-area">-</span>
+                            </div>
+                            <div class="panel-detail-item">
+                                <span class="p-label">지상층수</span>
+                                <span class="p-value" id="p-ground-floors">-</span>
+                            </div>
+                            <div class="panel-detail-item">
+                                <span class="p-label">지하층수</span>
+                                <span class="p-value" id="p-basement-floors">-</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Pane: Collapsible Statistics & Analysis Panel -->
+            <aside class="sidebar-pane" id="sidebar">
+                <!-- Sidebar Collapse Handle Button -->
+                <button id="sidebar-toggle" class="sidebar-handle" title="통계 패널 접기/펼치기">
+                    <i data-lucide="chevron-right" id="toggle-chevron"></i>
+                </button>
+
+                <!-- KPI Cards Section (대시보드 상단 요약 카드) -->
+                <section class="kpi-section">
+                    <div class="kpi-grid">
+                        <div class="kpi-card">
+                            <div class="kpi-icon-wrapper kpi-blue">
+                                <i data-lucide="layers" class="kpi-icon"></i>
+                            </div>
+                            <div class="kpi-info">
+                                <span class="kpi-label">총 필지 수</span>
+                                <span class="kpi-value" id="kpi-total-parcels">-</span>
+                            </div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-icon-wrapper kpi-green">
+                                <i data-lucide="building" class="kpi-icon"></i>
+                            </div>
+                            <div class="kpi-info">
+                                <span class="kpi-label">총 건물 수</span>
+                                <span class="kpi-value" id="kpi-total-buildings">-</span>
+                            </div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-icon-wrapper kpi-purple">
+                                <i data-lucide="maximize" class="kpi-icon"></i>
+                            </div>
+                            <div class="kpi-info">
+                                <span class="kpi-label">총 연면적</span>
+                                <span class="kpi-value" id="kpi-total-gross-area">-</span>
+                            </div>
+                        </div>
+                        <div class="kpi-card">
+                            <div class="kpi-icon-wrapper kpi-yellow">
+                                <i data-lucide="arrow-up-circle" class="kpi-icon"></i>
+                            </div>
+                            <div class="kpi-info">
+                                <span class="kpi-label">평균 지상층수</span>
+                                <span class="kpi-value" id="kpi-avg-floors">-</span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Sidebar Tab Switcher -->
+                <div class="sidebar-tabs">
+                    <button class="tab-btn active" data-tab="tab-detail">
+                        <i data-lucide="info"></i> 필지 상세
+                    </button>
+                    <button class="tab-btn" data-tab="tab-landuse">
+                        <i data-lucide="map-pin"></i> 용도지역 통계
+                    </button>
+                    <button class="tab-btn" data-tab="tab-building">
+                        <i data-lucide="building-2"></i> 건축물 통계
+                    </button>
+                    <button class="tab-btn" data-tab="tab-depth">
+                        <i data-lucide="line-chart"></i> 심층 분석
+                    </button>
+                </div>
+
+                <!-- Tab 1: Parcel Detail (필지 상세) -->
+                <div id="tab-detail" class="tab-content">
+                    <section class="dashboard-card selection-card" id="selected-parcel-card" style="flex-grow: 1;">
+                        <div class="card-header">
+                            <i data-lucide="info" class="card-icon accent-blue"></i>
+                            <h2>필지 속성 정보</h2>
+                        </div>
+                        <div class="card-content" id="selected-parcel-content">
+                            <div class="empty-selection">
+                                <i data-lucide="mouse-pointer-click"></i>
+                                <p>지도에서 필지를 직접 클릭하거나<br>상단에서 지번/건물명으로 검색하여<br>상세 정보를 확인하세요.</p>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Tab 2: Landuse Stats (용도지역 통계) -->
+                <div id="tab-landuse" class="tab-content hidden">
+                    <section class="dashboard-card stats-card">
+                        <div class="card-header">
+                            <i data-lucide="pie-chart" class="card-icon accent-yellow"></i>
+                            <h2>용도지역 통계</h2>
+                        </div>
+                        <div class="card-content">
+                            <div class="chart-flex-container">
+                                <div class="chart-wrapper">
+                                    <canvas id="landuse-chart"></canvas>
+                                </div>
+                                <div class="custom-legend-container" id="landuse-chart-legend"></div>
+                            </div>
+
+                            <h4 class="table-title">용도지역별 상세 집계</h4>
+                            <div class="table-container wide-table-container">
+                                <table class="stats-table" id="landuse-table">
+                                    <thead>
+                                        <tr>
+                                            <th>용도지역명</th>
+                                            <th>필지 수</th>
+                                            <th>비율</th>
+                                            <th>총 연면적</th>
+                                            <th>평균 층수</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <!-- Dynamic Rows -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Tab 3: Building Stats (건축물 용도 통계) -->
+                <div id="tab-building" class="tab-content hidden">
+                    <section class="dashboard-card stats-card">
+                        <div class="card-header">
+                            <i data-lucide="building-2" class="card-icon accent-green"></i>
+                            <h2>건축물 용도 통계</h2>
+                        </div>
+                        <div class="card-content">
+                            <div class="chart-flex-container">
+                                <div class="chart-wrapper">
+                                    <canvas id="bldg-use-chart"></canvas>
+                                </div>
+                                <div class="custom-legend-container" id="bldg-use-chart-legend"></div>
+                            </div>
+
+                            <h4 class="table-title">주용도코드명별 상세 집계</h4>
+                            <div class="table-container wide-table-container">
+                                <table class="stats-table" id="bldg-use-table">
+                                    <thead>
+                                        <tr>
+                                            <th>주용도코드명</th>
+                                            <th>건물 수</th>
+                                            <th>비율</th>
+                                            <th>총 연면적</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <!-- Dynamic Rows -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+
+                <!-- Tab 4: Depth Analysis (심층 분석) -->
+                <div id="tab-depth" class="tab-content hidden">
+                    <!-- Dong Analysis Table -->
+                    <section class="dashboard-card stats-card">
+                        <div class="card-header">
+                            <i data-lucide="list" class="card-icon accent-blue"></i>
+                            <h2>법정동별 분석 테이블</h2>
+                        </div>
+                        <div class="card-content">
+                            <p class="section-desc">법정동명을 기준으로 공간정보 데이터를 종합 집계한 분석 테이블입니다. (행 클릭 시 해당 법정동 영역 강조 및 이동)
+                            </p>
+                            <div class="table-container wide-table-container font-small" style="max-height: 220px;">
+                                <table class="stats-table comparison-table" id="dong-analysis-table">
+                                    <thead>
+                                        <tr>
+                                            <th>법정동명</th>
+                                            <th>필지 수</th>
+                                            <th>건물 수</th>
+                                            <th>평균 지상층수</th>
+                                            <th>총 연면적</th>
+                                            <th>최다 용도지역</th>
+                                            <th>최다 건물용도</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <!-- Dynamic Rows -->
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Redevelopment Potential Card -->
+                    <section class="dashboard-card stats-card">
+                        <div class="card-header">
+                            <i data-lucide="home" class="card-icon accent-yellow"></i>
+                            <h2>재건축·재개발 잠재지역 탐색 (Top 5)</h2>
+                        </div>
+                        <div class="card-content">
+                            <p class="section-desc">평균 층수가 낮고 제2종/제3종 일반주거지역 비율이 높으며 필지 수가 많고 평균 연면적이 낮은 법정동별 가중 점수를 합산해
+                                1차 잠재 후보지를 탐색합니다.</p>
+
+                            <!-- Top 5 Redevelopment Scoring list -->
+                            <div class="ranking-wrapper" id="redev-ranking-list">
+                                <!-- Dynamic dynamic score bars -->
+                            </div>
+
+                            <!-- dynamic diagnostic summary note -->
+                            <div class="dong-diagnostic-card" id="redev-diagnostic-box" style="margin-top:0.75rem;">
+                                <div class="diagnostic-title"
+                                    style="color:var(--clr-yellow); border-bottom-color:rgba(234,179,8,0.15)">정비 잠재지 종합
+                                    해석</div>
+                                <div class="diagnostic-summary-text" id="redev-summary-text" style="font-size:0.75rem;">
+                                    점수 집계 후 랭킹에 대한 지리적 해석이 생성됩니다.
+                                </div>
+                            </div>
+
+                            <!-- Warning Disclaimer -->
+                            <div class="warning-alert-card">
+                                <div class="warning-header">
+                                    <i data-lucide="alert-triangle" class="warning-icon"></i>
+                                    <span>분석 한계 및 해석 주의</span>
+                                </div>
+                                <div class="warning-body">
+                                    본 지표는 실제 재건축·재개발 구역 지정이나 적합성 판정이 아니며, 제공된 데이터(층수, 용도지역, 연면적) 속성에만 기반하여 산출된 정량적 1차
+                                    스크리닝 지표입니다. 실제 추진 현황과는 차이가 있습니다.
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- Multi-attribute Top 5 Rankings Lists -->
+                    <section class="dashboard-card stats-card">
+                        <div class="card-header">
+                            <i data-lucide="trending-up" class="card-icon accent-purple"></i>
+                            <h2>법정동 부문별 랭킹 카드 (Top 5)</h2>
+                        </div>
+                        <div class="card-content">
+                            <div class="toggle-bar">
+                                <button class="toggle-btn active" data-depth-rank="avg-floors">평균 지상층수 높은 곳</button>
+                                <button class="toggle-btn" data-depth-rank="gross-area">총 연면적 높은 곳</button>
+                                <button class="toggle-btn" data-depth-rank="parcels-count">필지 수 많은 곳</button>
+                            </div>
+                            <div class="toggle-bar" style="margin-top: -0.4rem; margin-bottom: 0.75rem;">
+                                <button class="toggle-btn" data-depth-rank="res2-ratio">제2종일반주거 비율 높은 곳</button>
+                                <button class="toggle-btn" data-depth-rank="retail-ratio">근린생활시설 비율 높은 곳</button>
+                            </div>
+
+                            <div class="ranking-wrapper" id="depth-ranking-list">
+                                <!-- Dynamic Ranked progress bars -->
+                            </div>
+
+                            <!-- Dynamic summary explanation box -->
+                            <div class="dong-diagnostic-card" id="rank-explanation-box"
+                                style="margin-top:0.75rem; background-color:rgba(168,85,247,0.03); border-color:rgba(168,85,247,0.12)">
+                                <div class="diagnostic-title"
+                                    style="color:var(--clr-purple); border-bottom-color:rgba(168,85,247,0.15)">부문별 랭킹 분석
+                                    요약</div>
+                                <div class="diagnostic-summary-text" id="rank-explanation-text"
+                                    style="font-size:0.75rem;">
+                                    선택한 부문별 순위와 데이터 패턴 요약이 이곳에 표출됩니다.
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </aside>
+        </main>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Custom JS -->
+    <script src="script.js"></script>
+</body>
+
+</html>
